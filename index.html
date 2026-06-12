@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Space Explorer — A Cinematic Journey Through the Solar System</title>
+<meta name="description" content="An immersive 3D journey through the Solar System. Scroll to travel from Earth to Neptune.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#020208;
+  --navy:#070b1a;
+  --violet:#8b6cff;
+  --blue:#4da3ff;
+  --cyan:#6ee7ff;
+  --text:#e8ecf8;
+  --dim:rgba(232,236,248,.55);
+  --glass:rgba(15,20,45,.42);
+  --glass-border:rgba(139,108,255,.22);
+  --serif:'Cinzel',serif;
+  --sans:'Inter',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:auto}
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--sans);
+  overflow-x:hidden;
+  cursor:none;
+  -webkit-font-smoothing:antialiased;
+}
+@media (hover:none){body{cursor:auto}}
+::selection{background:rgba(139,108,255,.4)}
+
+/* ---------- WebGL canvas ---------- */
+#webgl{
+  position:fixed;inset:0;width:100%;height:100%;
+  z-index:0;display:block;
+}
+
+/* ---------- Vignette + grain ---------- */
+.vignette{
+  position:fixed;inset:0;z-index:2;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,5,.55) 100%);
+}
+
+/* ---------- Loader ---------- */
+#loader{
+  position:fixed;inset:0;z-index:100;
+  background:var(--bg);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:28px;transition:opacity 1.1s ease,visibility 1.1s;
+}
+#loader.done{opacity:0;visibility:hidden}
+#loader .l-title{
+  font-family:var(--serif);font-size:clamp(20px,3vw,30px);
+  letter-spacing:.45em;text-indent:.45em;color:var(--dim);
+  animation:pulse 2.2s ease-in-out infinite;
+}
+@keyframes pulse{0%,100%{opacity:.45}50%{opacity:1}}
+#loader .l-bar{width:min(320px,60vw);height:1px;background:rgba(255,255,255,.12);overflow:hidden}
+#loader .l-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--violet),var(--cyan));transition:width .4s ease}
+#loader .l-pct{font-size:11px;letter-spacing:.3em;color:var(--dim)}
+
+/* ---------- Custom cursor ---------- */
+.cursor-dot,.cursor-ring{
+  position:fixed;top:0;left:0;z-index:99;pointer-events:none;
+  border-radius:50%;transform:translate(-50%,-50%);
+}
+.cursor-dot{width:6px;height:6px;background:var(--cyan);box-shadow:0 0 12px var(--cyan)}
+.cursor-ring{
+  width:34px;height:34px;border:1px solid rgba(110,231,255,.5);
+  transition:width .25s ease,height .25s ease,border-color .25s ease;
+}
+.cursor-ring.hovering{width:56px;height:56px;border-color:var(--violet)}
+@media (hover:none){.cursor-dot,.cursor-ring{display:none}}
+
+/* ---------- Hero ---------- */
+header.hero{
+  position:relative;z-index:3;height:100vh;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:0 20px;
+}
+.hero .kicker{
+  font-size:11px;letter-spacing:.55em;text-indent:.55em;text-transform:uppercase;
+  color:var(--cyan);margin-bottom:22px;opacity:0;
+}
+.hero h1{
+  font-family:var(--serif);font-weight:600;
+  font-size:clamp(44px,9vw,128px);line-height:1.04;
+  letter-spacing:.06em;
+  filter:drop-shadow(0 6px 30px rgba(0,0,8,.9));
+}
+.hero h1 .line{display:block;overflow:hidden}
+.hero h1 .word{
+  display:inline-block;transform:translateY(110%);
+  background:linear-gradient(180deg,#fff 30%,#a7b6e8 70%,#5d6db3);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.hero .sub{
+  margin-top:26px;max-width:520px;color:var(--dim);
+  font-weight:300;font-size:clamp(14px,1.4vw,17px);line-height:1.7;opacity:0;
+}
+.scroll-hint{
+  position:absolute;bottom:38px;left:50%;transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;gap:10px;opacity:0;
+}
+.scroll-hint span{font-size:10px;letter-spacing:.4em;text-indent:.4em;color:var(--dim);text-transform:uppercase}
+.scroll-hint .mouse{
+  width:22px;height:36px;border:1px solid rgba(232,236,248,.35);border-radius:12px;
+  display:flex;justify-content:center;padding-top:6px;
+}
+.scroll-hint .wheel{
+  width:3px;height:7px;border-radius:2px;background:var(--cyan);
+  animation:wheel 1.8s ease-in-out infinite;
+}
+@keyframes wheel{0%{transform:translateY(0);opacity:1}70%{transform:translateY(12px);opacity:0}100%{opacity:0}}
+
+/* ---------- Planet sections ---------- */
+main{position:relative;z-index:3}
+section.planet{
+  height:160vh;position:relative;
+}
+section.planet .panel{
+  position:sticky;top:0;height:100vh;
+  display:flex;align-items:center;
+  padding:0 min(8vw,110px);pointer-events:none;
+}
+section.planet:nth-child(even) .panel{justify-content:flex-end}
+.p-content{max-width:480px;pointer-events:auto}
+.p-index{
+  font-size:11px;letter-spacing:.5em;color:var(--cyan);
+  text-transform:uppercase;margin-bottom:14px;
+}
+.p-name{
+  font-family:var(--serif);font-weight:600;
+  font-size:clamp(46px,7.5vw,108px);line-height:1;
+  letter-spacing:.04em;margin-bottom:18px;
+  background:linear-gradient(180deg,#fff,#8f9cd0);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.p-desc{
+  color:var(--dim);font-weight:300;font-size:15px;line-height:1.75;
+  margin-bottom:30px;max-width:420px;
+}
+.p-stats{
+  display:grid;grid-template-columns:repeat(2,1fr);gap:10px;
+}
+.stat{
+  background:var(--glass);border:1px solid var(--glass-border);
+  border-radius:14px;padding:14px 16px;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  transition:transform .35s ease,border-color .35s ease;
+}
+.stat:hover{transform:translateY(-3px);border-color:rgba(110,231,255,.45)}
+.stat .k{font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;color:rgba(232,236,248,.4);margin-bottom:5px}
+.stat .v{font-size:15px;font-weight:500;color:#fff}
+.stat .v small{font-size:11px;color:var(--dim);font-weight:300}
+
+/* ---------- Nav dots ---------- */
+.dots{
+  position:fixed;right:26px;top:50%;transform:translateY(-50%);
+  z-index:10;display:flex;flex-direction:column;gap:16px;
+}
+.dots button{
+  width:10px;height:10px;border-radius:50%;border:1px solid rgba(232,236,248,.35);
+  background:transparent;cursor:none;position:relative;transition:all .3s ease;
+}
+.dots button::after{
+  content:attr(data-label);position:absolute;right:22px;top:50%;
+  transform:translateY(-50%) translateX(6px);
+  font-size:10px;letter-spacing:.25em;text-transform:uppercase;color:var(--dim);
+  opacity:0;transition:all .3s ease;white-space:nowrap;font-family:var(--sans);
+}
+.dots button:hover::after{opacity:1;transform:translateY(-50%) translateX(0)}
+.dots button.active{
+  background:var(--cyan);border-color:var(--cyan);
+  box-shadow:0 0 14px rgba(110,231,255,.8);
+}
+
+/* ---------- Glass sidebar ---------- */
+.menu-btn{
+  position:fixed;top:26px;right:26px;z-index:30;
+  width:48px;height:48px;border-radius:50%;
+  background:var(--glass);border:1px solid var(--glass-border);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  display:flex;align-items:center;justify-content:center;
+  flex-direction:column;gap:5px;cursor:none;transition:border-color .3s;
+}
+.menu-btn:hover{border-color:rgba(110,231,255,.5)}
+.menu-btn i{display:block;width:18px;height:1.5px;background:var(--text);transition:transform .35s ease,opacity .35s}
+.menu-btn.open i:nth-child(1){transform:translateY(6.5px) rotate(45deg)}
+.menu-btn.open i:nth-child(2){opacity:0}
+.menu-btn.open i:nth-child(3){transform:translateY(-6.5px) rotate(-45deg)}
+.sidebar{
+  position:fixed;top:0;right:0;height:100%;width:min(360px,88vw);z-index:25;
+  background:rgba(8,11,26,.55);
+  border-left:1px solid var(--glass-border);
+  backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);
+  transform:translateX(105%);transition:transform .6s cubic-bezier(.7,0,.2,1);
+  display:flex;flex-direction:column;justify-content:center;padding:0 44px;
+}
+.sidebar.open{transform:translateX(0)}
+.sidebar .s-title{font-size:10px;letter-spacing:.5em;text-transform:uppercase;color:var(--cyan);margin-bottom:26px}
+.sidebar a{
+  display:flex;align-items:baseline;gap:14px;
+  font-family:var(--serif);font-size:clamp(22px,3vh,30px);color:var(--dim);
+  text-decoration:none;padding:9px 0;cursor:none;
+  transition:color .3s,transform .3s;
+}
+.sidebar a span.num{font-family:var(--sans);font-size:11px;letter-spacing:.2em;color:rgba(232,236,248,.3)}
+.sidebar a:hover{color:#fff;transform:translateX(10px)}
+.sidebar a.active{color:var(--cyan)}
+
+/* ---------- Audio toggle ---------- */
+.audio-btn{
+  position:fixed;bottom:26px;right:26px;z-index:30;
+  width:48px;height:48px;border-radius:50%;
+  background:var(--glass);border:1px solid var(--glass-border);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  display:flex;align-items:center;justify-content:center;gap:3px;
+  cursor:none;transition:border-color .3s;
+}
+.audio-btn:hover{border-color:rgba(110,231,255,.5)}
+.audio-btn .bar{
+  width:2.5px;height:6px;border-radius:2px;background:var(--dim);
+  transition:background .3s;
+}
+.audio-btn.playing .bar{background:var(--cyan)}
+.audio-btn.playing .bar{animation:eq 1s ease-in-out infinite}
+.audio-btn.playing .bar:nth-child(2){animation-delay:.2s}
+.audio-btn.playing .bar:nth-child(3){animation-delay:.4s}
+@keyframes eq{0%,100%{height:6px}50%{height:14px}}
+
+/* ---------- Progress line ---------- */
+.progress{
+  position:fixed;top:0;left:0;height:2px;width:100%;z-index:30;
+  transform-origin:left;transform:scaleX(0);
+  background:linear-gradient(90deg,var(--violet),var(--cyan));
+  box-shadow:0 0 10px rgba(110,231,255,.6);
+}
+
+/* ---------- Outro ---------- */
+.outro{
+  position:relative;z-index:3;height:100vh;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;gap:22px;padding:0 20px;
+}
+.outro h2{
+  font-family:var(--serif);font-size:clamp(28px,5vw,64px);font-weight:500;
+  letter-spacing:.08em;
+  background:linear-gradient(180deg,#fff,#8f9cd0);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.outro p{color:var(--dim);font-weight:300;max-width:440px;line-height:1.7;font-size:15px}
+.outro .back{
+  margin-top:10px;padding:15px 38px;border-radius:40px;
+  background:var(--glass);border:1px solid var(--glass-border);
+  backdrop-filter:blur(14px);color:var(--text);
+  font-family:var(--sans);font-size:11px;letter-spacing:.35em;text-indent:.35em;
+  text-transform:uppercase;cursor:none;transition:border-color .3s,box-shadow .3s;
+}
+.outro .back:hover{border-color:var(--cyan);box-shadow:0 0 30px rgba(110,231,255,.25)}
+
+/* ---------- Responsive ---------- */
+@media (max-width:820px){
+  .dots{right:12px;gap:13px}
+  .dots button::after{display:none}
+  section.planet .panel{padding:0 22px;align-items:flex-end;padding-bottom:7vh}
+  section.planet:nth-child(even) .panel{justify-content:flex-start}
+  .p-content{max-width:100%}
+  .p-stats{grid-template-columns:repeat(2,1fr);gap:8px}
+  .stat{padding:11px 13px;border-radius:11px}
+  .menu-btn{top:18px;right:18px}
+  .audio-btn{bottom:18px;right:18px}
+}
+@media (prefers-reduced-motion:reduce){
+  .scroll-hint .wheel,#loader .l-title{animation:none}
+}
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="l-title">SPACE EXPLORER</div>
+  <div class="l-bar"><div class="l-fill"></div></div>
+  <div class="l-pct">0%</div>
+</div>
+
+<canvas id="webgl"></canvas>
+<div class="vignette"></div>
+<div class="progress"></div>
+<div class="cursor-dot"></div>
+<div class="cursor-ring"></div>
+
+<header class="hero" id="section-0">
+  <div class="kicker">A journey through the solar system</div>
+  <h1>
+    <span class="line"><span class="word">SPACE</span></span>
+    <span class="line"><span class="word">EXPLORER</span></span>
+  </h1>
+  <p class="sub">Leave Earth behind. Scroll to travel across one hundred and eighty million kilometres of silence, past every world that circles our star.</p>
+  <div class="scroll-hint">
+    <div class="mouse"><div class="wheel"></div></div>
+    <span>Scroll to begin</span>
+  </div>
+</header>
+
+<main id="planets-root"></main>
+
+<section class="outro">
+  <h2>THE JOURNEY CONTINUES</h2>
+  <p>Beyond Neptune lies the Kuiper Belt, the heliopause, and interstellar space — the next chapter of human exploration.</p>
+  <button class="back magnetic" id="back-to-top">Return to Earth</button>
+</section>
+
+<nav class="dots" id="dots" aria-label="Planet navigation"></nav>
+
+<button class="menu-btn magnetic" id="menu-btn" aria-label="Open planet menu"><i></i><i></i><i></i></button>
+<aside class="sidebar" id="sidebar">
+  <div class="s-title">Select a world</div>
+  <div id="sidebar-links"></div>
+</aside>
+
+<button class="audio-btn magnetic" id="audio-btn" aria-label="Toggle ambient audio">
+  <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+</button>
+
+<script src="three.min.js"></script>
+<script src="gsap.min.js"></script>
+<script src="ScrollTrigger.min.js"></script>
+<script src="lenis.min.js"></script>
+<script>
+/* ============================================================
+   SPACE EXPLORER — cinematic scroll journey
+   Three.js scene + GSAP ScrollTrigger + Lenis smooth scroll
+   ============================================================ */
+'use strict';
+
+/* ----------------------------------------------------------
+   1. PLANET DATA
+---------------------------------------------------------- */
+const PLANETS = [
+  {
+    id:'earth', name:'EARTH', label:'Earth', type:'earth', radius:5,
+    desc:'Our pale blue dot — the only known world to harbour life. Oceans cover seventy percent of its surface, wrapped in a thin, fragile atmosphere.',
+    stats:{ Diameter:'12,742 km', Gravity:'9.81 m/s²', 'From Sun':'149.6M km', Orbit:'365.25 days', Moons:'1', Temp:'15°C avg' },
+    colors:['#0b3d91','#1a6fc4','#2e8b57','#c2b280','#ffffff'], atmo:'#4da3ff', tilt:0.41
+  },
+  {
+    id:'mercury', name:'MERCURY', label:'Mercury', type:'rocky', radius:2.2,
+    desc:'The smallest planet and closest to the Sun. A scorched, cratered world where a single day lasts longer than its entire year.',
+    stats:{ Diameter:'4,879 km', Gravity:'3.7 m/s²', 'From Sun':'57.9M km', Orbit:'88 days', Moons:'0', Temp:'-173 / 427°C' },
+    colors:['#8a8378','#6e675e','#a59c8e','#544e46','#9c948a'], atmo:null, tilt:0.01
+  },
+  {
+    id:'venus', name:'VENUS', label:'Venus', type:'venus', radius:4.7,
+    desc:'Earth’s toxic twin. Crushing pressure and runaway greenhouse clouds of sulphuric acid make it the hottest planet in the Solar System.',
+    stats:{ Diameter:'12,104 km', Gravity:'8.87 m/s²', 'From Sun':'108.2M km', Orbit:'225 days', Moons:'0', Temp:'464°C' },
+    colors:['#e8c27a','#d9a85a','#f2d9a0','#c79b52','#e6b96e'], atmo:'#ffd9a0', tilt:3.09
+  },
+  {
+    id:'mars', name:'MARS', label:'Mars', type:'rocky', radius:3,
+    desc:'The red planet. Home to the tallest volcano and the deepest canyon yet found — and the next destination for human explorers.',
+    stats:{ Diameter:'6,779 km', Gravity:'3.71 m/s²', 'From Sun':'227.9M km', Orbit:'687 days', Moons:'2', Temp:'-63°C avg' },
+    colors:['#c2502a','#9a3a1e','#e8814e','#7e3018','#d96b38'], atmo:'#ff8c5a', tilt:0.44
+  },
+  {
+    id:'jupiter', name:'JUPITER', label:'Jupiter', type:'banded', radius:9,
+    desc:'A gas giant vast enough to swallow every other planet combined. Its Great Red Spot is a storm that has raged for centuries.',
+    stats:{ Diameter:'139,820 km', Gravity:'24.79 m/s²', 'From Sun':'778.5M km', Orbit:'11.9 years', Moons:'95', Temp:'-110°C' },
+    colors:['#c9a07a','#a87f5a','#e3c8a8','#8a6244','#d9b48e'], atmo:'#e8c8a0', tilt:0.05, spot:true
+  },
+  {
+    id:'saturn', name:'SATURN', label:'Saturn', type:'banded', radius:7.6,
+    desc:'The jewel of the Solar System. Its rings — billions of shards of ice and rock — span a distance two-thirds of the way from Earth to the Moon.',
+    stats:{ Diameter:'116,460 km', Gravity:'10.44 m/s²', 'From Sun':'1.43B km', Orbit:'29.4 years', Moons:'146', Temp:'-140°C' },
+    colors:['#e0cba0','#cdb486','#ead9b4','#b89c6e','#d9c294'], atmo:'#f0deb0', tilt:0.47, rings:true
+  },
+  {
+    id:'uranus', name:'URANUS', label:'Uranus', type:'ice', radius:5.4,
+    desc:'An ice giant tipped on its side, rolling around the Sun. Methane in its atmosphere scatters light into a pale, glacial cyan.',
+    stats:{ Diameter:'50,724 km', Gravity:'8.69 m/s²', 'From Sun':'2.87B km', Orbit:'84 years', Moons:'28', Temp:'-195°C' },
+    colors:['#9fd8de','#7fc4cf','#bfe8ec','#6cb4c2','#aadde2'], atmo:'#a0e8f0', tilt:1.71
+  },
+  {
+    id:'neptune', name:'NEPTUNE', label:'Neptune', type:'ice', radius:5.2,
+    desc:'The farthest world from the Sun, wrapped in supersonic winds. It radiates more heat than it receives, glowing a deep cobalt blue.',
+    stats:{ Diameter:'49,244 km', Gravity:'11.15 m/s²', 'From Sun':'4.50B km', Orbit:'164.8 years', Moons:'16', Temp:'-200°C' },
+    colors:['#2c4fd8','#1f3cb0','#4a6ae8','#16297e','#3a58d0'], atmo:'#5a7aff', tilt:0.49
+  }
+];
+const GAP = 100;                        // distance between planets along -Z
+PLANETS.forEach((p,i)=>{
+  p.z = -i * GAP;
+  p.x = i === 0 ? 0 : (i % 2 === 1 ? -14 : 14) * (0.6 + p.radius/12);
+  p.yOff = i === 0 ? 0 : Math.sin(i*2.1)*7;   // break up the straight-line "parade"
+});
+
+/* ----------------------------------------------------------
+   2. PROCEDURAL TEXTURES (value-noise on canvas)
+---------------------------------------------------------- */
+function makeNoise(seed){
+  let s = seed >>> 0;
+  const rand = ()=>{ s = (s*1664525 + 1013904223)>>>0; return s/4294967296; };
+  const SIZE=256, grid=new Float32Array(SIZE*SIZE);
+  for(let i=0;i<grid.length;i++) grid[i]=rand();
+  const smooth=t=>t*t*(3-2*t);
+  function at(x,y){
+    const xi=Math.floor(x)&(SIZE-1), yi=Math.floor(y)&(SIZE-1);
+    const xf=x-Math.floor(x), yf=y-Math.floor(y);
+    const a=grid[yi*SIZE+xi], b=grid[yi*SIZE+((xi+1)&(SIZE-1))];
+    const c=grid[((yi+1)&(SIZE-1))*SIZE+xi], d=grid[((yi+1)&(SIZE-1))*SIZE+((xi+1)&(SIZE-1))];
+    const u=smooth(xf), v=smooth(yf);
+    return a*(1-u)*(1-v)+b*u*(1-v)+c*(1-u)*v+d*u*v;
+  }
+  return (x,y,oct=4)=>{
+    let val=0, amp=.5, f=1;
+    for(let o=0;o<oct;o++){ val+=amp*at(x*f,y*f); amp*=.5; f*=2; }
+    return val;
+  };
+}
+function hexRGB(h){const n=parseInt(h.slice(1),16);return[(n>>16)&255,(n>>8)&255,n&255];}
+function lerpC(a,b,t){return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];}
+
+function planetTexture(p, seed){
+  const W=1024,H=512;
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const ctx=cv.getContext('2d');
+  const img=ctx.createImageData(W,H);
+  const noise=makeNoise(seed), noise2=makeNoise(seed+999);
+  const cols=p.colors.map(hexRGB);
+  for(let y=0;y<H;y++){
+    const v=y/H, lat=(v-.5)*Math.PI;
+    for(let x=0;x<W;x++){
+      const u=x/W;
+      // wrap horizontally by sampling on a cylinder
+      const nx=Math.cos(u*Math.PI*2)*2+2, ny=Math.sin(u*Math.PI*2)*2+2;
+      let r,g,b;
+      if(p.type==='banded'){
+        const warp=noise(nx*1.5, v*6)*0.35;
+        const band=Math.sin((v+warp)*Math.PI*14)+noise(nx,v*8)*1.4;
+        const t=Math.max(0,Math.min(1,(band+1.6)/3.2));
+        const c1=lerpC(cols[3],cols[0],t), c2=lerpC(cols[1],cols[2],t);
+        const m=noise2(nx*2,v*10);
+        [r,g,b]=lerpC(c1,c2,m);
+        if(p.spot){ // great red spot
+          const dx=(u-.72)*2.4, dy=(v-.62)*4.5, d=dx*dx+dy*dy;
+          if(d<1){const k=(1-d)*(1-d);r=r*(1-k)+200*k;g=g*(1-k)+86*k;b=b*(1-k)+60*k;}
+        }
+      }else if(p.type==='earth'){
+        const n=noise(nx*1.6+10, v*4.2,5);
+        const cont=n+noise2(nx*4,v*9)*.22;
+        if(cont<0.56){ // ocean
+          const dpt=Math.max(0,Math.min(1,cont/0.56));
+          [r,g,b]=lerpC(hexRGB('#051d46'),hexRGB('#13559e'),dpt);
+        }else if(cont<0.58){ [r,g,b]=hexRGB('#b3a87e'); } // coast
+        else{
+          const t2=Math.min(1,(cont-.58)/.2);
+          [r,g,b]=lerpC(hexRGB('#33704c'),hexRGB('#4a6b38'),t2);
+          if(cont>0.74){[r,g,b]=lerpC([r,g,b],[225,225,228],(cont-.74)/.1);}
+        }
+        const ice=Math.abs(lat)/(Math.PI/2);
+        if(ice>0.82){const k=(ice-.82)/.18;[r,g,b]=lerpC([r,g,b],[240,245,255],k);}
+      }else if(p.type==='venus'){
+        const sw=noise(nx*2+v*3, v*5)*1.2+noise2(nx*5,v*12)*.4;
+        const t=Math.max(0,Math.min(1,sw));
+        const c1=lerpC(cols[3],cols[0],t);
+        [r,g,b]=lerpC(c1,cols[2],noise2(nx*1.2,v*3));
+      }else if(p.type==='ice'){
+        const n=noise(nx*1.3,v*3.5)*.7+noise2(nx*4,v*8)*.3;
+        const band=Math.sin(v*Math.PI*8)*.12;
+        const t=Math.max(0,Math.min(1,n+band));
+        [r,g,b]=lerpC(cols[3],cols[2],t);
+        [r,g,b]=lerpC([r,g,b],cols[0],.35);
+      }else{ // rocky
+        const n=noise(nx*2.4,v*5,5);
+        let t=Math.max(0,Math.min(1,n*1.25-.1));
+        [r,g,b]=lerpC(cols[3],cols[2],t);
+        // craters
+        const cr=noise2(nx*9,v*18,3);
+        if(cr>0.62){const k=(cr-.62)*2.2;[r,g,b]=lerpC([r,g,b],cols[1],Math.min(1,k));}
+      }
+      const i4=(y*W+x)*4;
+      img.data[i4]=r; img.data[i4+1]=g; img.data[i4+2]=b; img.data[i4+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  const tex=new THREE.CanvasTexture(cv);
+  tex.anisotropy=4;
+  tex.encoding=THREE.sRGBEncoding;
+  return tex;
+}
+function bumpTexture(seed){
+  const W=512,H=256;
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const ctx=cv.getContext('2d');
+  const img=ctx.createImageData(W,H);
+  const noise=makeNoise(seed+5);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const u=x/W,v=y/H;
+    const nx=Math.cos(u*Math.PI*2)*2+2, ny=Math.sin(u*Math.PI*2)*2+2;
+    const n=noise(nx*3+ny,v*6,5)*255;
+    const i4=(y*W+x)*4;
+    img.data[i4]=img.data[i4+1]=img.data[i4+2]=n; img.data[i4+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+  return new THREE.CanvasTexture(cv);
+}
+function cloudTexture(seed){
+  const W=1024,H=512;
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const ctx=cv.getContext('2d');
+  const img=ctx.createImageData(W,H);
+  const noise=makeNoise(seed);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const u=x/W,v=y/H;
+    const nx=Math.cos(u*Math.PI*2)*2+2;
+    let n=noise(nx*2.2,v*5,5);
+    n=Math.max(0,(n-.48)*2.8);
+    const a=Math.min(1,n)*235;
+    const i4=(y*W+x)*4;
+    img.data[i4]=img.data[i4+1]=img.data[i4+2]=255; img.data[i4+3]=a;
+  }
+  ctx.putImageData(img,0,0);
+  return new THREE.CanvasTexture(cv);
+}
+function glowSprite(hex,inner=0.18){
+  const S=256, cv=document.createElement('canvas');cv.width=cv.height=S;
+  const ctx=cv.getContext('2d');
+  const g=ctx.createRadialGradient(S/2,S/2,S*inner,S/2,S/2,S/2);
+  g.addColorStop(0,hex+'ff'); g.addColorStop(.4,hex+'55'); g.addColorStop(1,hex+'00');
+  ctx.fillStyle=g; ctx.fillRect(0,0,S,S);
+  return new THREE.CanvasTexture(cv);
+}
+function nebulaTexture(c1,c2,seed){
+  const S=512, cv=document.createElement('canvas');cv.width=cv.height=S;
+  const ctx=cv.getContext('2d');
+  const img=ctx.createImageData(S,S);
+  const noise=makeNoise(seed);
+  const A=hexRGB(c1),B=hexRGB(c2);
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+    const u=x/S,v=y/S;
+    const d=Math.hypot(u-.5,v-.5)*2;
+    let n=noise(u*5,v*5,5);
+    const fall=Math.max(0,1-d);
+    const a=Math.max(0,(n-.35))*fall*fall*180;
+    const[r,g,b]=lerpC(A,B,noise(u*3+9,v*3));
+    const i4=(y*S+x)*4;
+    img.data[i4]=r;img.data[i4+1]=g;img.data[i4+2]=b;img.data[i4+3]=a;
+  }
+  ctx.putImageData(img,0,0);
+  return new THREE.CanvasTexture(cv);
+}
+
+/* ----------------------------------------------------------
+   3. SCENE
+---------------------------------------------------------- */
+const canvas=document.getElementById('webgl');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+let DPR=Math.min(window.devicePixelRatio,2);
+renderer.setPixelRatio(DPR);
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.18;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color('#020208');
+scene.fog=new THREE.FogExp2('#04040f',0.0078);
+
+const camera=new THREE.PerspectiveCamera(innerWidth<820?62:48,innerWidth/innerHeight,0.1,600);
+camera.position.set(0,3.2,26);
+
+/* lighting — "sun" off to the side for terminator look */
+const sun=new THREE.DirectionalLight('#fff5e0',3.4);
+sun.position.set(60,18,40);
+scene.add(sun);
+scene.add(new THREE.AmbientLight('#8a8caa',0.85));
+scene.add(new THREE.HemisphereLight('#3a4470','#14101e',0.5));
+const rim=new THREE.PointLight('#6a5aff',0.55,400);
+rim.position.set(-40,-10,-60);
+scene.add(rim);
+
+/* atmosphere shader (fresnel rim glow, rendered on back side) */
+const atmoVert=`
+varying vec3 vN; varying vec3 vP;
+void main(){
+  vN = normalize(normalMatrix * normal);
+  vec4 mv = modelViewMatrix * vec4(position,1.0);
+  vP = mv.xyz;
+  gl_Position = projectionMatrix * mv;
+}`;
+const atmoFrag=`
+uniform vec3 uColor; uniform float uPower; uniform float uFade;
+varying vec3 vN; varying vec3 vP;
+void main(){
+  float f = pow(1.0 - abs(dot(normalize(vN), normalize(-vP))), uPower);
+  gl_FragColor = vec4(uColor, f * 0.9 * uFade);
+}`;
+function makeAtmosphere(radius,hex){
+  const mat=new THREE.ShaderMaterial({
+    vertexShader:atmoVert,fragmentShader:atmoFrag,
+    uniforms:{uColor:{value:new THREE.Color(hex)},uPower:{value:3.2},uFade:{value:1}},
+    side:THREE.BackSide,transparent:true,depthWrite:false,
+    blending:THREE.AdditiveBlending
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(radius*1.14,48,48),mat);
+}
+
+/* planets */
+const planetMeshes=[];
+PLANETS.forEach((p,i)=>{
+  const group=new THREE.Group();
+  group.position.set(p.x,p.yOff,p.z);
+  const seed=1000+i*77;
+  const mat=new THREE.MeshStandardMaterial({
+    map:planetTexture(p,seed),
+    bumpMap:bumpTexture(seed),
+    bumpScale:p.type==='rocky'?0.08:0.03,
+    roughness:p.type==='ice'?0.55:0.9,
+    metalness:0.02
+  });
+  const mesh=new THREE.Mesh(new THREE.SphereGeometry(p.radius,64,64),mat);
+  mesh.rotation.z=p.tilt;
+  group.add(mesh);
+  p.mesh=mesh;
+
+  if(p.atmo){ const at=makeAtmosphere(p.radius,p.atmo); p.atmoMat=at.material; group.add(at); }
+
+  if(p.type==='earth'){
+    const clouds=new THREE.Mesh(
+      new THREE.SphereGeometry(p.radius*1.02,48,48),
+      new THREE.MeshStandardMaterial({map:cloudTexture(seed+33),transparent:true,depthWrite:false,opacity:0.85})
+    );
+    group.add(clouds); p.clouds=clouds;
+  }
+
+  if(p.rings){
+    const inR=p.radius*1.4,outR=p.radius*2.35,SEG=160;
+    const geo=new THREE.RingGeometry(inR,outR,SEG,1);
+    // remap UVs radially so the texture forms concentric bands
+    const pos=geo.attributes.position, uv=geo.attributes.uv;
+    const v3=new THREE.Vector3();
+    for(let k=0;k<pos.count;k++){
+      v3.fromBufferAttribute(pos,k);
+      uv.setXY(k,(v3.length()-inR)/(outR-inR),0.5);
+    }
+    const rc=document.createElement('canvas');rc.width=512;rc.height=8;
+    const rctx=rc.getContext('2d');
+    const rn=makeNoise(seed+7);
+    for(let x=0;x<512;x++){
+      const t=x/512;
+      let a=rn(t*14,0.3,4);
+      a=Math.max(0,a*1.5-0.25);
+      if(t<0.04||t>0.97)a*=t<0.04?t/0.04:(1-t)/0.03;
+      if(t>0.62&&t<0.70)a*=0.15;            // Cassini division
+      rctx.fillStyle=`rgba(226,210,178,${Math.min(1,a)})`;
+      rctx.fillRect(x,0,1,8);
+    }
+    const rtex=new THREE.CanvasTexture(rc);
+    const ring=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({
+      map:rtex,side:THREE.DoubleSide,transparent:true,depthWrite:false,opacity:0.95
+    }));
+    ring.rotation.x=Math.PI/2.25;
+    group.add(ring);
+  }
+  scene.add(group);
+  p.group=group;
+  planetMeshes.push(group);
+});
+
+/* starfield — two parallax layers */
+function starLayer(count,spread,size,opacity){
+  const geo=new THREE.BufferGeometry();
+  const pos=new Float32Array(count*3);
+  for(let i=0;i<count;i++){
+    pos[i*3]=(Math.random()-.5)*spread;
+    pos[i*3+1]=(Math.random()-.5)*spread*0.6;
+    pos[i*3+2]=-Math.random()*(PLANETS.length*GAP+260)+60;
+  }
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const mat=new THREE.PointsMaterial({
+    size,color:'#cfd8ff',transparent:true,opacity,
+    map:glowSprite('#ffffff',0.05),depthWrite:false,
+    blending:THREE.AdditiveBlending,sizeAttenuation:true
+  });
+  const pts=new THREE.Points(geo,mat);
+  scene.add(pts);
+  return pts;
+}
+const starsFar=starLayer(5200,420,0.9,0.85);
+const starsNear=starLayer(1600,300,1.7,0.6);
+
+/* nebulae */
+const nebulae=[];
+[['#5a3aa8','#1a4a8a',-120],['#8a2a6a','#2a3a9a',-330],['#1a6a8a','#5a2a9a',-560]].forEach(([c1,c2,z],i)=>{
+  const tex=nebulaTexture(c1,c2,400+i*51);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,opacity:0.5,depthWrite:false,blending:THREE.AdditiveBlending}));
+  const s=180+i*60;
+  sp.scale.set(s,s,1);
+  sp.position.set((i%2?80:-80),(i%2?-30:35),z);
+  scene.add(sp); nebulae.push(sp);
+});
+
+/* shooting stars */
+const shooters=[];
+function spawnShooter(){
+  if(document.hidden)return;
+  const tex=glowSprite('#bfe8ff',0.02);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));
+  sp.scale.set(2.4,0.35,1);
+  const camZ=camera.position.z;
+  sp.position.set((Math.random()-.5)*90,20+Math.random()*20,camZ-60-Math.random()*40);
+  sp.material.rotation=-0.5-Math.random()*0.4;
+  scene.add(sp);
+  const dx=-30-Math.random()*30, dy=-18-Math.random()*14;
+  const obj={sp,t:0,life:1.1+Math.random()*0.7,dx,dy};
+  shooters.push(obj);
+}
+setInterval(()=>{ if(Math.random()<0.55) spawnShooter(); },2600);
+
+/* ----------------------------------------------------------
+   4. DOM — build planet sections, dots, sidebar
+---------------------------------------------------------- */
+const root=document.getElementById('planets-root');
+const dotsEl=document.getElementById('dots');
+const sideLinks=document.getElementById('sidebar-links');
+const ROMAN=['III','I','II','IV','V','VI','VII','VIII'];
+
+PLANETS.forEach((p,i)=>{
+  if(i>0){ // Earth lives in the hero; others get sections
+    const sec=document.createElement('section');
+    sec.className='planet';
+    sec.id='section-'+i;
+    sec.innerHTML=`
+      <div class="panel">
+        <div class="p-content">
+          <div class="p-index">Planet ${ROMAN[i]} · The ${['','Swift One','Morning Star','Red Frontier','Giant King','Ringed Jewel','Sideways World','Last Outpost'][i]}</div>
+          <h2 class="p-name">${p.name}</h2>
+          <p class="p-desc">${p.desc}</p>
+          <div class="p-stats">
+            ${Object.entries(p.stats).map(([k,v])=>`
+              <div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}
+          </div>
+        </div>
+      </div>`;
+    root.appendChild(sec);
+  }
+  // nav dot
+  const d=document.createElement('button');
+  d.dataset.label=p.label;
+  d.dataset.idx=i;
+  d.setAttribute('aria-label','Go to '+p.label);
+  dotsEl.appendChild(d);
+  // sidebar link
+  const a=document.createElement('a');
+  a.href='#section-'+i;
+  a.dataset.idx=i;
+  a.innerHTML=`<span class="num">0${i+1}</span> ${p.label}`;
+  sideLinks.appendChild(a);
+});
+const dotBtns=[...dotsEl.children];
+const linkEls=[...sideLinks.children];
+
+/* ----------------------------------------------------------
+   5. SMOOTH SCROLL (Lenis) + GSAP ScrollTrigger
+---------------------------------------------------------- */
+gsap.registerPlugin(ScrollTrigger);
+let lenis=null;
+if(typeof Lenis!=='undefined'){
+  lenis=new Lenis({lerp:0.085,smoothWheel:true});
+  lenis.on('scroll',ScrollTrigger.update);
+  gsap.ticker.add(t=>lenis.raf(t*1000));
+  gsap.ticker.lagSmoothing(0);
+}
+function scrollToSection(i){
+  const el=document.getElementById('section-'+i);
+  if(!el)return;
+  if(lenis) lenis.scrollTo(el,{duration:1.8,easing:t=>1-Math.pow(1-t,4)});
+  else el.scrollIntoView({behavior:'smooth'});
+}
+
+/* camera rig — scrubbed timeline through the solar system */
+const rig={x:0,y:3.2,z:26,lookX:0,lookY:0,lookZ:0,fov:48};
+const camTL=gsap.timeline({
+  scrollTrigger:{
+    trigger:document.body,
+    start:'top top',
+    end:'bottom bottom',
+    scrub:1.4
+  }
+});
+PLANETS.forEach((p,i)=>{
+  if(i===0)return;
+  const viewDist=p.radius*4.1+5;
+  const sign=p.x>0?1:-1;
+  // aim past the planet so it sits on the opposite side of the text panel
+  camTL.to(rig,{
+    x:p.x-sign*p.radius*0.3,
+    y:p.yOff+p.radius*0.2,
+    z:p.z+viewDist,
+    lookX:p.x+sign*p.radius*1.05, lookY:p.yOff, lookZ:p.z,
+    duration:1, ease:'power1.inOut'
+  },i-1);
+});
+// outro pull-back
+camTL.to(rig,{y:26,z:PLANETS[PLANETS.length-1].z-40,lookZ:-PLANETS.length*GAP,duration:0.8,ease:'power2.in'});
+
+/* per-section card + headline animations */
+PLANETS.forEach((p,i)=>{
+  if(i===0)return;
+  const sec=document.getElementById('section-'+i);
+  const els=sec.querySelectorAll('.p-index,.p-name,.p-desc,.stat');
+  gsap.set(els,{autoAlpha:0,y:46});
+  ScrollTrigger.create({
+    trigger:sec,start:'top 55%',end:'bottom 40%',
+    onEnter:()=>gsap.to(els,{autoAlpha:1,y:0,duration:1,stagger:0.07,ease:'power3.out',overwrite:'auto'}),
+    onLeave:()=>gsap.to(els,{autoAlpha:0,y:-34,duration:0.5,stagger:0.03,ease:'power2.in',overwrite:'auto'}),
+    onEnterBack:()=>gsap.to(els,{autoAlpha:1,y:0,duration:0.8,stagger:0.05,ease:'power3.out',overwrite:'auto'}),
+    onLeaveBack:()=>gsap.to(els,{autoAlpha:0,y:46,duration:0.5,ease:'power2.in',overwrite:'auto'})
+  });
+});
+
+/* active dot / sidebar tracking */
+function setActive(i){
+  dotBtns.forEach((d,k)=>d.classList.toggle('active',k===i));
+  linkEls.forEach((a,k)=>a.classList.toggle('active',k===i));
+}
+setActive(0);
+PLANETS.forEach((p,i)=>{
+  const sec=document.getElementById('section-'+i);
+  if(!sec)return;
+  ScrollTrigger.create({
+    trigger:sec,start:'top 50%',end:'bottom 50%',
+    onToggle:self=>{ if(self.isActive) setActive(i); }
+  });
+});
+
+/* progress bar + hero fade */
+gsap.to('.progress',{scaleX:1,ease:'none',
+  scrollTrigger:{trigger:document.body,start:'top top',end:'bottom bottom',scrub:0.3}});
+gsap.to('.hero',{autoAlpha:0,y:-80,ease:'none',
+  scrollTrigger:{trigger:'.hero',start:'top top',end:'80% top',scrub:true}});
+
+/* outro reveal */
+gsap.from('.outro > *',{autoAlpha:0,y:50,stagger:0.12,duration:1,ease:'power3.out',
+  scrollTrigger:{trigger:'.outro',start:'top 65%'}});
+
+/* navigation events */
+dotBtns.forEach(d=>d.addEventListener('click',()=>scrollToSection(+d.dataset.idx)));
+linkEls.forEach(a=>a.addEventListener('click',e=>{
+  e.preventDefault();
+  sidebar.classList.remove('open');menuBtn.classList.remove('open');
+  scrollToSection(+a.dataset.idx);
+}));
+document.getElementById('back-to-top').addEventListener('click',()=>scrollToSection(0));
+
+/* sidebar */
+const sidebar=document.getElementById('sidebar');
+const menuBtn=document.getElementById('menu-btn');
+menuBtn.addEventListener('click',()=>{
+  sidebar.classList.toggle('open');
+  menuBtn.classList.toggle('open');
+});
+
+/* ----------------------------------------------------------
+   6. CURSOR + MAGNETIC BUTTONS + PARALLAX
+---------------------------------------------------------- */
+const dot=document.querySelector('.cursor-dot');
+const ring=document.querySelector('.cursor-ring');
+const mouse={x:innerWidth/2,y:innerHeight/2};
+const ringPos={x:mouse.x,y:mouse.y};
+const par={x:0,y:0};
+gsap.set([dot,ring],{xPercent:-50,yPercent:-50});
+addEventListener('mousemove',e=>{
+  mouse.x=e.clientX;mouse.y=e.clientY;
+  gsap.set(dot,{x:mouse.x,y:mouse.y});
+  par.x=(e.clientX/innerWidth-.5);
+  par.y=(e.clientY/innerHeight-.5);
+});
+const hoverables='button, a, .stat';
+document.addEventListener('mouseover',e=>{
+  if(e.target.closest(hoverables))ring.classList.add('hovering');
+});
+document.addEventListener('mouseout',e=>{
+  if(e.target.closest(hoverables))ring.classList.remove('hovering');
+});
+document.querySelectorAll('.magnetic').forEach(btn=>{
+  btn.addEventListener('mousemove',e=>{
+    const r=btn.getBoundingClientRect();
+    gsap.to(btn,{x:(e.clientX-r.left-r.width/2)*.35,y:(e.clientY-r.top-r.height/2)*.35,duration:0.4,ease:'power2.out'});
+  });
+  btn.addEventListener('mouseleave',()=>gsap.to(btn,{x:0,y:0,duration:0.6,ease:'elastic.out(1,0.4)'}));
+});
+
+/* ----------------------------------------------------------
+   7. AMBIENT AUDIO (generated — no external file)
+---------------------------------------------------------- */
+const audioBtn=document.getElementById('audio-btn');
+let actx=null,master=null,audioOn=false;
+function buildAudio(){
+  actx=new (window.AudioContext||window.webkitAudioContext)();
+  master=actx.createGain();master.gain.value=0;
+  const filter=actx.createBiquadFilter();
+  filter.type='lowpass';filter.frequency.value=420;filter.Q.value=0.6;
+  filter.connect(master);master.connect(actx.destination);
+  [[55,'sine',0.5],[55.7,'sine',0.4],[110,'triangle',0.12],[164.8,'sine',0.06]].forEach(([f,type,g])=>{
+    const o=actx.createOscillator(),og=actx.createGain();
+    o.type=type;o.frequency.value=f;og.gain.value=g;
+    o.connect(og);og.connect(filter);o.start();
+  });
+  // slow swell LFO
+  const lfo=actx.createOscillator(),lg=actx.createGain();
+  lfo.frequency.value=0.05;lg.gain.value=120;
+  lfo.connect(lg);lg.connect(filter.frequency);lfo.start();
+  // airy noise bed
+  const len=actx.sampleRate*2,buf=actx.createBuffer(1,len,actx.sampleRate);
+  const data=buf.getChannelData(0);
+  for(let i=0;i<len;i++)data[i]=(Math.random()*2-1)*0.18;
+  const src=actx.createBufferSource();src.buffer=buf;src.loop=true;
+  const nf=actx.createBiquadFilter();nf.type='bandpass';nf.frequency.value=900;nf.Q.value=0.4;
+  const ng=actx.createGain();ng.gain.value=0.05;
+  src.connect(nf);nf.connect(ng);ng.connect(master);src.start();
+}
+audioBtn.addEventListener('click',()=>{
+  if(!actx)buildAudio();
+  if(actx.state==='suspended')actx.resume();
+  audioOn=!audioOn;
+  audioBtn.classList.toggle('playing',audioOn);
+  master.gain.cancelScheduledValues(actx.currentTime);
+  master.gain.linearRampToValueAtTime(audioOn?0.5:0,actx.currentTime+1.2);
+});
+
+/* ----------------------------------------------------------
+   8. RENDER LOOP + adaptive quality + resize
+---------------------------------------------------------- */
+const lookTarget=new THREE.Vector3();
+const clock=new THREE.Clock();
+let frames=0,fpsTime=0,lowMode=false,introDone=false;
+
+function tick(){
+  const dt=Math.min(clock.getDelta(),0.05);
+  const t=clock.elapsedTime;
+
+  // planet self-rotation + clouds + atmosphere distance fade + culling
+  PLANETS.forEach((p,i)=>{
+    p.mesh.rotation.y+=dt*(p.type==='banded'?0.09:0.035);
+    if(p.clouds)p.clouds.rotation.y+=dt*0.05;
+    const d=camera.position.distanceTo(p.group.position);
+    p.group.visible=d<GAP*2.4;
+    if(p.atmoMat){
+      const fz=Math.exp(-Math.pow(d*0.0078,2));      // match scene fog
+      p.atmoMat.uniforms.uFade.value=Math.max(0,Math.min(1,fz*1.15));
+    }
+  });
+  starsFar.rotation.z+=dt*0.004;
+  starsNear.rotation.z-=dt*0.006;
+
+  // shooting stars
+  for(let i=shooters.length-1;i>=0;i--){
+    const s=shooters[i];s.t+=dt;
+    const k=s.t/s.life;
+    s.sp.position.x+=s.dx*dt;s.sp.position.y+=s.dy*dt;
+    s.sp.material.opacity=Math.sin(Math.min(1,k)*Math.PI)*0.9;
+    if(k>=1){scene.remove(s.sp);s.sp.material.dispose();shooters.splice(i,1);}
+  }
+
+  // camera: rig + mouse parallax + idle float (intro tween owns the camera first)
+  if(introDone){
+    camera.position.x+=((rig.x+par.x*1.6)-camera.position.x)*0.07;
+    camera.position.y+=((rig.y-par.y*1.1+Math.sin(t*0.5)*0.15)-camera.position.y)*0.07;
+    camera.position.z+=(rig.z-camera.position.z)*0.085;
+  }
+  lookTarget.set(
+    lookTarget.x+((rig.lookX+par.x*2.2)-lookTarget.x)*0.07,
+    lookTarget.y+((rig.lookY-par.y*1.4)-lookTarget.y)*0.07,
+    lookTarget.z+(rig.lookZ-lookTarget.z)*0.085
+  );
+  camera.lookAt(lookTarget);
+
+  // sun keeps raking light across whichever planet is near
+  sun.position.set(camera.position.x+60,18,camera.position.z+40);
+  rim.position.set(camera.position.x-40,-10,camera.position.z-60);
+
+  renderer.render(scene,camera);
+
+  // adaptive quality — drop pixel ratio if struggling
+  frames++;fpsTime+=dt;
+  if(fpsTime>=2){
+    const fps=frames/fpsTime;
+    if(!lowMode&&fps<28&&DPR>1){
+      lowMode=true;DPR=1;renderer.setPixelRatio(1);
+    }
+    frames=0;fpsTime=0;
+  }
+  requestAnimationFrame(tick);
+}
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.fov=innerWidth<820?62:48;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  ScrollTrigger.refresh();
+});
+
+/* ----------------------------------------------------------
+   9. CURSOR RING FOLLOW + LOADER / INTRO
+---------------------------------------------------------- */
+gsap.ticker.add(()=>{
+  ringPos.x+=(mouse.x-ringPos.x)*0.16;
+  ringPos.y+=(mouse.y-ringPos.y)*0.16;
+  gsap.set(ring,{x:ringPos.x,y:ringPos.y});
+});
+
+const loader=document.getElementById('loader');
+const fill=loader.querySelector('.l-fill');
+const pct=loader.querySelector('.l-pct');
+let prog=0;
+const fakeLoad=setInterval(()=>{
+  prog=Math.min(prog+Math.random()*18,100);
+  fill.style.width=prog+'%';
+  pct.textContent=Math.round(prog)+'%';
+  if(prog>=100){
+    clearInterval(fakeLoad);
+    setTimeout(intro,350);
+  }
+},140);
+
+function intro(){
+  loader.classList.add('done');
+  tick();
+  const tl=gsap.timeline({delay:0.4,onComplete:()=>{introDone=true;}});
+  tl.from(camera.position,{z:52,y:10,duration:2.6,ease:'power3.out'},0)
+    .to('.hero .word',{y:0,duration:1.4,ease:'power4.out',stagger:0.15},0.5)
+    .to('.hero .kicker',{opacity:1,duration:1.2},1.1)
+    .to('.hero .sub',{opacity:1,duration:1.2},1.35)
+    .to('.scroll-hint',{opacity:1,duration:1},1.7);
+}
+
+</script>
+</body>
+</html>
